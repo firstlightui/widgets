@@ -8,7 +8,7 @@ Widgets lets people see your NativePHP Mobile app at a glance: Home Screen and L
 
 Free and MIT licensed. Composer package `firstlightui/widgets`, PHP namespace `FirstlightUI\Widgets`, Kotlin package `dev.firstlightui.plugins.widgets`. Requires PHP 8.4 or later, `nativephp/mobile` ^4.9, Android 8 (API 26) or later and iOS 18 or later.
 
-**This is a beta.** It has not yet run on a physical device or in a signed release build, and the iOS Lock Screen privacy has not been checked on a passcode-protected iPhone.
+**This is a beta.** It has run on the iOS 27 simulator and the Android 17 emulator. It has not yet run on a physical device or in a signed release build, and the iOS Lock Screen privacy has not been checked on a passcode-protected iPhone.
 
 ## What this does not do
 

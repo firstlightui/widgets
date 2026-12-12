@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.0-beta1 - 2026-12-12
 
 - Home Screen and Lock Screen widgets on iOS and home-screen widgets on Android, defined in `config/widgets.php` with small, medium and Lock Screen sizes, up to five.
 - `Widgets::set()` and `content()` fill and read a widget: title, value, subtitle, up to three rows, progress, a countdown the system keeps running, an icon, a colour and a link.
