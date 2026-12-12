@@ -8,7 +8,7 @@ Widgets lets people see your NativePHP Mobile app at a glance: Home Screen and L
 
 Free and MIT licensed. Composer package `firstlightui/widgets`, PHP namespace `FirstlightUI\Widgets`, Kotlin package `dev.firstlightui.plugins.widgets`. Requires PHP 8.4 or later, `nativephp/mobile` ^4.9, Android 8 (API 26) or later and iOS 18 or later.
 
-**This is a beta.** It has run on the iOS 27 simulator and the Android 17 emulator. It has not yet run on a physical device or in a signed release build, and the iOS Lock Screen privacy has not been checked on a passcode-protected iPhone.
+It runs on the iOS 27 simulator, the Android 17 emulator, and a physical iPhone and Android phone in signed TestFlight and Google Play builds of Firstlight Showcase 1.3.1. The iOS Lock Screen privacy has not been checked on a passcode-protected iPhone.
 
 ## What this does not do
 
@@ -36,7 +36,7 @@ The extension is an app of its own inside yours, with the bundle ID `<app id>.wi
 WIDGETS_IOS_PROVISIONING_PROFILE="<extension profile name>"
 ```
 
-Exporting an App Store build that embeds an extension needs NativePHP support that is in review in [NativePHP/mobile-air#696](https://github.com/NativePHP/mobile-air/pull/696) and [#794](https://github.com/NativePHP/mobile-air/pull/794).
+NativePHP Mobile 4.9 can't yet export an App Store build that keeps an extension's entitlements; support is in review in [NativePHP/mobile-air#696](https://github.com/NativePHP/mobile-air/pull/696) and [#794](https://github.com/NativePHP/mobile-air/pull/794). Until then, bind a `native:package` command that exports through Xcode with each extension's profile, as [Firstlight Showcase does](https://github.com/firstlightui/showcase/blob/main/app/Console/Commands/PackageWithExtensions.php). On Bifrost, install the extension profiles into `~/Library/Developer/Xcode/UserData/Provisioning Profiles` with a custom build command, as [Share Receiver's README](https://github.com/firstlightui/share-receiver#bifrost) shows.
 
 ## Define widgets
 
