@@ -1,0 +1,370 @@
+<?php
+
+declare(strict_types=1);
+
+namespace FirstlightUI\Widgets\Build;
+
+use FirstlightUI\Widgets\Widget;
+use RuntimeException;
+
+/**
+ * Adds the WidgetKit extension that draws Home Screen and Lock Screen widgets to NativePHP's Xcode project, and
+ * writes its Info.plist and entitlements. Copied from firstlightui/share-receiver's IosShareExtension.
+ *
+ * NativePHP has no way for a plugin to declare an app extension, so the target goes into
+ * project.pbxproj directly. Every object this adds has an id starting with OBJECT_PREFIX, so each
+ * build first removes them all and adds them again: the project persists between builds, and
+ * NativePHP rewrites bundle ids and versions in it before plugins compile.
+ */
+final class IosWidgetsExtension
+{
+    public const string TARGET = 'FirstlightWidgets';
+
+    /** The extension's Swift sources, beside the app's NativePHP folder. */
+    public const string SOURCE_DIR = 'FirstlightWidgets';
+
+    public const string INFO_PLIST = 'FirstlightWidgets-Info.plist';
+
+    private const string OBJECT_PREFIX = 'D1D6E7';
+
+    private const array APP_TARGETS = ['NativePHP', 'NativePHP-simulator'];
+
+    public static function bundleId(string $appId, string $suffix): string
+    {
+        return $appId.'.'.$suffix;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public static function infoPlist(string $displayName, string $appGroup): array
+    {
+        return [
+            'CFBundleDevelopmentRegion' => '$(DEVELOPMENT_LANGUAGE)',
+            'CFBundleDisplayName' => $displayName,
+            'CFBundleExecutable' => '$(EXECUTABLE_NAME)',
+            'CFBundleIdentifier' => '$(PRODUCT_BUNDLE_IDENTIFIER)',
+            'CFBundleInfoDictionaryVersion' => '6.0',
+            'CFBundleName' => '$(PRODUCT_NAME)',
+            'CFBundlePackageType' => '$(PRODUCT_BUNDLE_PACKAGE_TYPE)',
+            'CFBundleShortVersionString' => '$(MARKETING_VERSION)',
+            'CFBundleVersion' => '$(CURRENT_PROJECT_VERSION)',
+            self::APP_GROUP_KEY => $appGroup,
+            'NSExtension' => [
+                'NSExtensionPointIdentifier' => 'com.apple.widgetkit-extension',
+            ],
+        ];
+    }
+
+    public const string ENTITLEMENTS = 'FirstlightWidgets.entitlements';
+
+    /** The Info.plist key, in the app and the extension, naming the App Group that holds widget content. */
+    public const string APP_GROUP_KEY = 'FirstlightWidgetsAppGroup';
+
+    /** The extension's generated Swift: one WidgetKit widget for each configured widget. */
+    public const string GENERATED_SOURCE = 'FirstlightWidgetsGenerated.swift';
+
+    public static function appGroup(string $appId, ?string $configured): string
+    {
+        return $configured !== null && $configured !== '' ? $configured : 'group.'.$appId;
+    }
+
+    public static function entitlements(string $appGroup): string
+    {
+        return <<<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+\t<key>com.apple.security.application-groups</key>
+\t<array>
+\t\t<string>{$appGroup}</string>
+\t</array>
+</dict>
+</plist>
+
+PLIST;
+    }
+
+    /**
+     * Add the App Group to the app's own entitlements, keeping groups the app or other plugins added.
+     */
+    public static function appEntitlements(string $plist, string $appGroup): string
+    {
+        $key = '<key>com.apple.security.application-groups</key>';
+
+        if (! str_contains($plist, $key)) {
+            $entry = "\t{$key}\n\t<array>\n\t\t<string>{$appGroup}</string>\n\t</array>\n";
+            $patched = preg_replace('/(<\/dict>\s*<\/plist>\s*)$/s', $entry.'$1', $plist, 1, $count);
+
+            if ($count !== 1) {
+                throw new RuntimeException('widgets could not find the end of NativePHP.entitlements.');
+            }
+
+            return (string) $patched;
+        }
+
+        return (string) preg_replace_callback(
+            '/('.preg_quote($key, '/').'\s*<array>)(.*?)(\s*<\/array>)/s',
+            fn (array $m): string => str_contains($m[2], '<string>'.$appGroup.'</string>') ? $m[0] : $m[1].$m[2]."\n\t\t<string>{$appGroup}</string>".$m[3],
+            $plist,
+            1,
+        );
+    }
+
+    /** WidgetKit families for each configured size. */
+    public const array FAMILIES = [
+        'small' => ['.systemSmall'],
+        'medium' => ['.systemMedium'],
+        'lock' => ['.accessoryRectangular', '.accessoryInline', '.accessoryCircular'],
+    ];
+
+    /**
+     * The extension's widget bundle: one widget for each configured widget, all drawn from their
+     * stored content by the shared views in FirstlightWidgetViews.swift.
+     *
+     * @param  list<Widget>  $widgets
+     */
+    public static function swift(array $widgets): string
+    {
+        $literal = fn (string $value): string => '"'.addcslashes($value, '"\\').'"';
+
+        $swift = "// Generated by firstlightui/widgets from config/widgets.php. Do not edit.\n"
+            ."import SwiftUI\nimport WidgetKit\n\n@main\nstruct FirstlightWidgetsBundle: WidgetBundle {\n    var body: some Widget {\n";
+
+        foreach (array_keys($widgets) as $index) {
+            $swift .= "        FirstlightWidget{$index}()\n";
+        }
+
+        $swift .= "    }\n}\n";
+
+        foreach ($widgets as $index => $widget) {
+            $id = $literal($widget->id);
+            $families = implode(', ', array_merge(...array_map(fn (string $size) => self::FAMILIES[$size], $widget->sizes)));
+
+            $swift .= "\nstruct FirstlightWidget{$index}: Widget {\n"
+                ."    var body: some WidgetConfiguration {\n"
+                ."        StaticConfiguration(kind: FirstlightWidgetStore.kind({$id}), provider: FirstlightWidgetProvider(id: {$id})) { entry in\n"
+                ."            FirstlightWidgetView(entry: entry)\n"
+                ."        }\n"
+                ."        .configurationDisplayName({$literal($widget->title)})\n"
+                ."        .description({$literal($widget->description)})\n"
+                ."        .supportedFamilies([{$families}])\n"
+                ."    }\n}\n";
+        }
+
+        return $swift;
+    }
+
+    /**
+     * The project with this plugin's extension target, embedded in the device and simulator apps.
+     */
+    public static function pbxproj(string $pbxproj, string $bundleId, ?string $provisioningProfile): string
+    {
+        $pbxproj = self::strip($pbxproj);
+
+        $team = self::setting($pbxproj, 'DEVELOPMENT_TEAM') ?? '""';
+        $marketing = self::setting($pbxproj, 'MARKETING_VERSION') ?? '1.0';
+        $build = self::setting($pbxproj, 'CURRENT_PROJECT_VERSION') ?? '1';
+
+        $id = fn (int $n): string => self::OBJECT_PREFIX.sprintf('%018X', $n);
+
+        $product = $id(1);
+        $group = $id(2);
+        $target = $id(3);
+        $sources = $id(4);
+        $frameworks = $id(5);
+        $resources = $id(6);
+        $configList = $id(7);
+        $debug = $id(8);
+        $release = $id(9);
+
+        $objects = self::object($product, self::TARGET.'.appex', [
+            'isa = PBXFileReference;',
+            'explicitFileType = "wrapper.app-extension";',
+            'includeInIndex = 0;',
+            'path = '.self::TARGET.'.appex;',
+            'sourceTree = BUILT_PRODUCTS_DIR;',
+        ]).self::object($group, self::SOURCE_DIR, [
+            'isa = PBXFileSystemSynchronizedRootGroup;',
+            'path = '.self::SOURCE_DIR.';',
+            'sourceTree = "<group>";',
+        ]);
+
+        foreach ([[$sources, 'Sources', 'PBXSourcesBuildPhase'], [$frameworks, 'Frameworks', 'PBXFrameworksBuildPhase'], [$resources, 'Resources', 'PBXResourcesBuildPhase']] as [$phaseId, $name, $isa]) {
+            $objects .= self::object($phaseId, $name, [
+                "isa = {$isa};",
+                'buildActionMask = 2147483647;',
+                "files = (\n\t\t\t);",
+                'runOnlyForDeploymentPostprocessing = 0;',
+            ]);
+        }
+
+        $objects .= self::object($target, self::TARGET, [
+            'isa = PBXNativeTarget;',
+            "buildConfigurationList = {$configList} /* Build configuration list for PBXNativeTarget \"".self::TARGET.'" */;',
+            "buildPhases = (\n\t\t\t\t{$sources} /* Sources */,\n\t\t\t\t{$frameworks} /* Frameworks */,\n\t\t\t\t{$resources} /* Resources */,\n\t\t\t);",
+            "buildRules = (\n\t\t\t);",
+            "dependencies = (\n\t\t\t);",
+            "fileSystemSynchronizedGroups = (\n\t\t\t\t{$group} /* ".self::SOURCE_DIR." */,\n\t\t\t);",
+            'name = '.self::TARGET.';',
+            'productName = '.self::TARGET.';',
+            "productReference = {$product} /* ".self::TARGET.'.appex */;',
+            'productType = "com.apple.product-type.app-extension";',
+        ]).self::object($configList, 'Build configuration list for PBXNativeTarget "'.self::TARGET.'"', [
+            'isa = XCConfigurationList;',
+            "buildConfigurations = (\n\t\t\t\t{$debug} /* Debug */,\n\t\t\t\t{$release} /* Release */,\n\t\t\t);",
+            'defaultConfigurationIsVisible = 0;',
+            'defaultConfigurationName = Release;',
+        ]);
+
+        foreach ([[$debug, 'Debug'], [$release, 'Release']] as [$configId, $name]) {
+            $settings = [
+                'APPLICATION_EXTENSION_API_ONLY = YES;',
+                'CODE_SIGN_ENTITLEMENTS = '.self::ENTITLEMENTS.';',
+                'CODE_SIGN_STYLE = Automatic;',
+                "CURRENT_PROJECT_VERSION = {$build};",
+                "DEVELOPMENT_TEAM = {$team};",
+                'GENERATE_INFOPLIST_FILE = NO;',
+                'INFOPLIST_FILE = "'.self::INFO_PLIST.'";',
+                'IPHONEOS_DEPLOYMENT_TARGET = 18.0;',
+                "LD_RUNPATH_SEARCH_PATHS = (\n\t\t\t\t\t\"\$(inherited)\",\n\t\t\t\t\t\"@executable_path/Frameworks\",\n\t\t\t\t\t\"@executable_path/../../Frameworks\",\n\t\t\t\t);",
+                "MARKETING_VERSION = {$marketing};",
+                "PRODUCT_BUNDLE_IDENTIFIER = {$bundleId};",
+                'PRODUCT_NAME = "$(TARGET_NAME)";',
+                'SKIP_INSTALL = YES;',
+                'SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) FIRSTLIGHT_WIDGETS_EXTENSION";',
+                'SWIFT_VERSION = 5.0;',
+                'TARGETED_DEVICE_FAMILY = "1,2";',
+            ];
+
+            if ($provisioningProfile !== null && $provisioningProfile !== '' && $name === 'Release') {
+                $settings[] = 'PROVISIONING_PROFILE_SPECIFIER = "'.addcslashes($provisioningProfile, '"\\').'";';
+            }
+
+            $objects .= self::object($configId, $name, [
+                'isa = XCBuildConfiguration;',
+                "buildSettings = {\n\t\t\t\t".implode("\n\t\t\t\t", $settings)."\n\t\t\t};",
+                "name = {$name};",
+            ]);
+        }
+
+        $n = 10;
+
+        foreach (self::APP_TARGETS as $appTarget) {
+            $appTargetId = self::targetId($pbxproj, $appTarget);
+            $proxy = $id($n++);
+            $dependency = $id($n++);
+            $buildFile = $id($n++);
+            $embed = $id($n++);
+
+            $objects .= self::object($proxy, 'PBXContainerItemProxy', [
+                'isa = PBXContainerItemProxy;',
+                'containerPortal = '.self::projectId($pbxproj).' /* Project object */;',
+                'proxyType = 1;',
+                "remoteGlobalIDString = {$target};",
+                'remoteInfo = '.self::TARGET.';',
+            ]).self::object($dependency, 'PBXTargetDependency', [
+                'isa = PBXTargetDependency;',
+                "target = {$target} /* ".self::TARGET.' */;',
+                "targetProxy = {$proxy} /* PBXContainerItemProxy */;",
+            ]).self::object($buildFile, self::TARGET.'.appex in Embed Foundation Extensions', [
+                'isa = PBXBuildFile;',
+                "fileRef = {$product} /* ".self::TARGET.'.appex */;',
+                'settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); };',
+            ]).self::object($embed, 'Embed Foundation Extensions', [
+                'isa = PBXCopyFilesBuildPhase;',
+                'buildActionMask = 2147483647;',
+                'dstPath = "";',
+                'dstSubfolderSpec = 13;',
+                "files = (\n\t\t\t\t{$buildFile} /* ".self::TARGET.".appex in Embed Foundation Extensions */,\n\t\t\t);",
+                'name = "Embed Foundation Extensions";',
+                'runOnlyForDeploymentPostprocessing = 0;',
+            ]);
+
+            $pbxproj = self::inTarget($pbxproj, $appTargetId, 'buildPhases', "{$embed} /* Embed Foundation Extensions */");
+            $pbxproj = self::inTarget($pbxproj, $appTargetId, 'dependencies', "{$dependency} /* PBXTargetDependency */");
+        }
+
+        $pbxproj = self::replaceOnce($pbxproj, '/(\n\tobjects = \{\n)/', '$1'.self::escape($objects), 'the objects list');
+        $pbxproj = self::replaceOnce($pbxproj, '/(\n\t\t\ttargets = \(\n)/', '$1'."\t\t\t\t{$target} /* ".self::TARGET." */,\n", 'the project targets');
+        $pbxproj = self::intoGroup($pbxproj, self::match($pbxproj, '/productRefGroup = ([0-9A-F]{24})/', 'the products group'), "{$product} /* ".self::TARGET.'.appex */');
+
+        return self::intoGroup($pbxproj, self::match($pbxproj, '/mainGroup = ([0-9A-F]{24})/', 'the main group'), "{$group} /* ".self::SOURCE_DIR.' */');
+    }
+
+    /**
+     * The project without anything this plugin added.
+     */
+    public static function strip(string $pbxproj): string
+    {
+        $prefix = self::OBJECT_PREFIX;
+        $pbxproj = (string) preg_replace("/^\\t\\t{$prefix}[0-9A-F]{18} \\/\\*[^\\n]*\\*\\/ = \\{\\n.*?\\n\\t\\t\\};\\n/ms", '', $pbxproj);
+
+        return (string) preg_replace("/^\\t+{$prefix}[0-9A-F]{18} \\/\\*[^\\n]*\\*\\/,\\n/m", '', $pbxproj);
+    }
+
+    /**
+     * @param  list<string>  $lines
+     */
+    private static function object(string $id, string $comment, array $lines): string
+    {
+        return "\t\t{$id} /* {$comment} */ = {\n\t\t\t".implode("\n\t\t\t", $lines)."\n\t\t};\n";
+    }
+
+    private static function setting(string $pbxproj, string $key): ?string
+    {
+        return preg_match('/\n\t+'.$key.' = ([^;\n]+);/', $pbxproj, $m) === 1 ? $m[1] : null;
+    }
+
+    private static function projectId(string $pbxproj): string
+    {
+        return self::match($pbxproj, '/\n\t\t([0-9A-F]{24}) \/\* Project object \*\/ = \{/', 'the project object');
+    }
+
+    private static function targetId(string $pbxproj, string $name): string
+    {
+        $quoted = preg_quote(str_contains($name, '-') ? '"'.$name.'"' : $name, '/');
+
+        return self::match($pbxproj, '/\n\t\t([0-9A-F]{24}) \/\* '.preg_quote($name, '/').' \*\/ = \{\n\t\t\tisa = PBXNativeTarget;.*?\n\t\t\tname = '.$quoted.';/s', "the {$name} target");
+    }
+
+    private static function inTarget(string $pbxproj, string $targetId, string $list, string $entry): string
+    {
+        $pattern = '/(\n\t\t'.$targetId.' \/\*[^\n]*\*\/ = \{\n\t\t\tisa = PBXNativeTarget;.*?\n\t\t\t'.$list.' = \(\n.*?)(\t\t\t\);)/s';
+
+        return self::replaceOnce($pbxproj, $pattern, '$1'.self::escape("\t\t\t\t{$entry},\n").'$2', "the {$list} of target {$targetId}");
+    }
+
+    private static function intoGroup(string $pbxproj, string $groupId, string $entry): string
+    {
+        $pattern = '/(\n\t\t'.$groupId.'(?: \/\*[^\n]*\*\/)? = \{\n\t\t\tisa = PBXGroup;\n\t\t\tchildren = \(\n)/';
+
+        return self::replaceOnce($pbxproj, $pattern, '$1'.self::escape("\t\t\t\t{$entry},\n"), "group {$groupId}");
+    }
+
+    private static function match(string $subject, string $pattern, string $what): string
+    {
+        if (preg_match($pattern, $subject, $m) !== 1) {
+            throw new RuntimeException("widgets could not find {$what} in project.pbxproj.");
+        }
+
+        return $m[1];
+    }
+
+    private static function replaceOnce(string $subject, string $pattern, string $replacement, string $what): string
+    {
+        $result = preg_replace($pattern, $replacement, $subject, 1, $count);
+
+        if ($count !== 1 || ! is_string($result)) {
+            throw new RuntimeException("widgets could not find {$what} in project.pbxproj.");
+        }
+
+        return $result;
+    }
+
+    private static function escape(string $replacement): string
+    {
+        return str_replace(['\\', '$'], ['\\\\', '\\$'], $replacement);
+    }
+}

@@ -1,0 +1,10 @@
+# Changelog
+
+## Unreleased
+
+- Home Screen and Lock Screen widgets on iOS and home-screen widgets on Android, defined in `config/widgets.php` with small, medium and Lock Screen sizes, up to five.
+- `Widgets::set()` and `content()` fill and read a widget: title, value, subtitle, up to three rows, progress, a countdown the system keeps running, an icon, a colour and a link.
+- `private()` shows locked text in place of the details wherever iOS hides sensitive widget content.
+- Up to two buttons per widget run an invokable PHP class, starting the app's PHP in the background when the app is closed, and queue for the next launch when PHP can't start.
+- iOS: a WidgetKit extension target added to NativePHP's Xcode project at build time, sharing content with the app through an App Group.
+- Android: an app widget provider declared per widget at build time, drawn from one shared layout.

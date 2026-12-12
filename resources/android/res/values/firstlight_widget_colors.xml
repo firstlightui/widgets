@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="firstlight_widget_background">#FFFFFFFF</color>
+    <color name="firstlight_widget_text">#FF1C1C1E</color>
+    <color name="firstlight_widget_secondary">#FF6C6C70</color>
+    <color name="firstlight_widget_button">#1F0A84FF</color>
+</resources>
