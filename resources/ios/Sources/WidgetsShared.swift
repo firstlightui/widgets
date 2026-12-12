@@ -16,17 +16,18 @@ enum FirstlightWidgetStore {
     }
 
     private static let lock = NSLock()
-    private static let queueKey = "queued-presses"
+    // Namespaced: other Firstlight plugins, such as Quick Controls, keep their own keys in the same App Group.
+    private static let queueKey = "firstlight.widgets.queued-presses"
     private static let limit = 100
 
     /// The content in PHP's wire format (WidgetContent::toArray()), or nil before PHP set any.
     static func content(_ id: String) -> [String: Any]? {
-        guard let data = defaults.data(forKey: "content.\(id)") else { return nil }
+        guard let data = defaults.data(forKey: "firstlight.widgets.content.\(id)") else { return nil }
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
     static func set(_ id: String, _ content: [String: Any]) {
-        if let data = try? JSONSerialization.data(withJSONObject: content) { defaults.set(data, forKey: "content.\(id)") }
+        if let data = try? JSONSerialization.data(withJSONObject: content) { defaults.set(data, forKey: "firstlight.widgets.content.\(id)") }
         WidgetCenter.shared.reloadTimelines(ofKind: kind(id))
     }
 
