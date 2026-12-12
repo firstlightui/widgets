@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `WidgetPush::message()` builds a Firebase Cloud Messaging data message that sets a widget's content from a server. An FCM push plugin such as nativephp/mobile-firebase dispatches it in the app's PHP, in the background when the app is closed.
 - Android 12 and later: widgets take their background, text and button colours from the wallpaper (Material You) and use the launcher's corner radius. `color()` still tints the title, progress and buttons.
 - Android: the large value shrinks to fit a small widget instead of being cut off.
 

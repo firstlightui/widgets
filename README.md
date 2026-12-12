@@ -15,7 +15,7 @@ Free and MIT licensed. Composer package `firstlightui/widgets`, PHP namespace `F
 - **Custom layouts.** Widgets draw one fixed template, the same on both platforms. A layout of your own needs SwiftUI and Android code.
 - **Add widgets at runtime.** iOS and Android both need each widget compiled into the app, so widgets come from config and change on the next build. Up to five.
 - **Android Lock Screen widgets.** Phones don't offer them, so Android widgets are home-screen only. A phone shows its home screen only when unlocked, so Android shows private content in full.
-- **Scheduled or pushed updates.** A widget shows what the app last set. Updating it on a timer or from a server is not built yet.
+- **Scheduled updates.** A widget shows what the app or a push last set. Updating it on a timer is not built.
 - **Different content per copy.** Every copy of a widget on the Home Screen shows the same content.
 
 ## Install
@@ -99,6 +99,26 @@ final class RunningLate
 ```
 
 The action runs in the app's PHP, in the background when the app is closed, so keep it short. `$press->queued` is true when PHP couldn't start at the time of the press and the action runs on the next launch instead; `$press->pressedAt` is when it was pressed. An action that returns nothing leaves the widget as it is. A button made with `button(..., unlock: true)` asks for the passcode first on a locked iPhone.
+
+## Update a widget from your server
+
+A server sends new content through Firebase Cloud Messaging. The phone needs an FCM push plugin that dispatches data messages in the app's PHP, such as [nativephp/mobile-firebase](https://nativephp.com/plugins/nativephp/mobile-firebase). It starts the app's PHP in the background, even when the app is closed, and this plugin shows the content.
+
+```php
+use FirstlightUI\Widgets\WidgetContent;
+use FirstlightUI\Widgets\WidgetPush;
+
+$message = WidgetPush::message('clinic.today', WidgetContent::make('Today')
+    ->value('11:00 · Ben Cho')
+    ->subtitle('1 waiting')
+    ->private('Appointment today'));
+
+// Send ['message' => $message + ['token' => $fcmToken]] to the FCM v1 API.
+```
+
+`message()` builds a data-only message, so nothing appears in the notification shade. The content travels through Google's and Apple's push services, encrypted in transit but not end to end, so keep what you push to what the widget shows.
+
+iOS delivers background pushes when it judges best and not at all after the person force-quits the app, so a pushed widget update can arrive late. Android delivers them at once.
 
 ## Development
 

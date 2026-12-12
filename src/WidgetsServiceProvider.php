@@ -6,10 +6,12 @@ namespace FirstlightUI\Widgets;
 
 use FirstlightUI\Widgets\Console\CompileWidgetsCommand;
 use FirstlightUI\Widgets\Console\RunWidgetActionCommand;
+use FirstlightUI\Widgets\Events\WidgetPushed;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Native\Mobile\Events\App\AppForegrounded;
 use Native\Mobile\Events\Screen\ScreenMounted;
+use Throwable;
 
 final class WidgetsServiceProvider extends ServiceProvider
 {
@@ -40,6 +42,15 @@ final class WidgetsServiceProvider extends ServiceProvider
 
         Event::listen(AppForegrounded::class, function (): void {
             $this->app->make(Widgets::class)->runQueuedPresses();
+        });
+
+        // Content a server pushed, dispatched by an FCM push plugin in the app's PHP.
+        Event::listen(WidgetPushed::class, function (WidgetPushed $pushed): void {
+            try {
+                $this->app->make(Widgets::class)->set($pushed->widget, WidgetContent::fromArray($pushed->content));
+            } catch (Throwable $e) {
+                report($e);
+            }
         });
 
         // Run by the native side through NativePHP's in-app runtimes, which are not always marked
