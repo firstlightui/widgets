@@ -78,7 +78,7 @@ Widgets::set('clinic.today', WidgetContent::make('Today')
 Widgets::content('clinic.today');   // what the widget shows now
 ```
 
-A tap anywhere else on the widget opens the app at `link`. Format times in the person's timezone: the app's `app.timezone` is usually UTC.
+A tap anywhere else on the widget opens the app at `link`. On Android 12 and later, widgets take their background and text colours from the wallpaper (Material You); `color()` still tints the title, progress and buttons. Format times in the person's timezone: the app's `app.timezone` is usually UTC.
 
 ## Handle a button
 

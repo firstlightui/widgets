@@ -87,7 +87,7 @@ open class FirstlightWidget : AppWidgetProvider() {
                 views.setTextViewText(R.id.firstlight_widget_subtitle, context.getString(R.string.firstlight_widget_empty))
                 listOf(R.id.firstlight_widget_value, R.id.firstlight_widget_countdown, R.id.firstlight_widget_progress,
                     R.id.firstlight_widget_rows, R.id.firstlight_widget_buttons).forEach { views.setViewVisibility(it, View.GONE) }
-                views.setOnClickPendingIntent(R.id.firstlight_widget_root, open(context, id, null))
+                views.setOnClickPendingIntent(android.R.id.background, open(context, id, null))
                 return views
             }
 
@@ -143,7 +143,7 @@ open class FirstlightWidget : AppWidgetProvider() {
             // The right-hand column holds the rows and the buttons.
             views.setViewVisibility(R.id.firstlight_widget_rows, if (medium && (rows.length() > 0 || buttons.length() > 0)) View.VISIBLE else View.GONE)
 
-            views.setOnClickPendingIntent(R.id.firstlight_widget_root, open(context, id, content.text("link")))
+            views.setOnClickPendingIntent(android.R.id.background, open(context, id, content.text("link")))
             return views
         }
 

@@ -27,7 +27,7 @@ final class CompileWidgetsCommand extends NativePluginHookCommand
     private const string SHARED_SOURCE = 'WidgetsShared.swift';
 
     /** Android resources the shared layout needs, copied into the app's res folder. */
-    private const array ANDROID_RESOURCES = ['layout', 'drawable', 'values', 'values-night'];
+    private const array ANDROID_RESOURCES = ['layout', 'drawable', 'drawable-v31', 'values', 'values-night', 'values-v31', 'values-night-v31'];
 
     public function handle(): int
     {

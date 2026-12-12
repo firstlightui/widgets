@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Android 12 and later: widgets take their background, text and button colours from the wallpaper (Material You) and use the launcher's corner radius. `color()` still tints the title, progress and buttons.
+- Android: the large value shrinks to fit a small widget instead of being cut off.
+
 ## 1.0.0-beta1 - 2026-12-12
 
 - Home Screen and Lock Screen widgets on iOS and home-screen widgets on Android, defined in `config/widgets.php` with small, medium and Lock Screen sizes, up to five.

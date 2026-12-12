@@ -13,7 +13,6 @@ object R {
     }
 
     object id {
-        const val firstlight_widget_root = 0
         const val firstlight_widget_icon = 0
         const val firstlight_widget_title = 0
         const val firstlight_widget_value = 0
